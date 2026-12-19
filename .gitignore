@@ -1,0 +1,26 @@
+# Terraform
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Local values, may contain secrets
+terraform.tfvars
+*.auto.tfvars
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Python (app/)
+__pycache__/
+*.pyc
+.venv/

@@ -1,0 +1,82 @@
+#!/bin/bash
+# TechStore app instance bootstrap. Runs once, as root, on first boot.
+# Output goes to /var/log/user-data.log and /var/log/cloud-init-output.log.
+#
+# There is no container registry here on purpose: the instance has no instance
+# profile in a Learner Lab, so it cannot authenticate to ECR. The app source is
+# written to disk from the launch template and built on the instance instead.
+set -euo pipefail
+
+dnf update -y
+dnf install -y docker
+systemctl enable --now docker
+
+# Instance facts for the page. IMDSv2: token first, then the request.
+TOKEN=$(curl -sX PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+INSTANCE_ID=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+AZ=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone)
+
+# The container reads its settings from here. This file holds the database
+# password, which is why it is 0600 and why the README says so.
+cat > /etc/techstore.env <<'ENV'
+DB_HOST=${db_host}
+DB_PORT=${db_port}
+DB_NAME=${db_name}
+DB_USER=${db_user}
+DB_PASSWORD=${db_password}
+INSTANCE_ID=${instance_id_placeholder}
+AVAILABILITY_ZONE=${az_placeholder}
+PROJECT=${project_name}
+ENVIRONMENT=${environment}
+REGION=${aws_region}
+ENV
+
+# Fill in the values that only exist at boot time.
+sed -i "s|^INSTANCE_ID=.*|INSTANCE_ID=$INSTANCE_ID|" /etc/techstore.env
+sed -i "s|^AVAILABILITY_ZONE=.*|AVAILABILITY_ZONE=$AZ|" /etc/techstore.env
+chmod 600 /etc/techstore.env
+
+mkdir -p /opt/techstore/app/templates
+
+cat > /opt/techstore/app/app.py <<'PYEOF'
+${app_py}
+PYEOF
+
+cat > /opt/techstore/app/requirements.txt <<'REQEOF'
+${requirements_txt}
+REQEOF
+
+cat > /opt/techstore/app/Dockerfile <<'DOCKEREOF'
+${dockerfile}
+DOCKEREOF
+
+cat > /opt/techstore/app/templates/index.html <<'HTMLEOF'
+${index_html}
+HTMLEOF
+
+cd /opt/techstore/app
+docker build -t techstore-app:local .
+
+cat > /etc/systemd/system/techstore-app.service <<'UNITEOF'
+[Unit]
+Description=TechStore application container
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Restart=always
+RestartSec=5
+EnvironmentFile=/etc/techstore.env
+ExecStartPre=-/usr/bin/docker rm -f techstore-app
+ExecStart=/usr/bin/docker run --rm --name techstore-app -p 80:8080 --env-file /etc/techstore.env techstore-app:local
+ExecStop=/usr/bin/docker stop techstore-app
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
+UNITEOF
+
+systemctl daemon-reload
+systemctl enable --now techstore-app.service
+
+echo "techstore bootstrap finished"

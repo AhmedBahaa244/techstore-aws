@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TechStore</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #f5f6f8;
+    color: #14181f;
+  }
+  main {
+    width: min(620px, calc(100% - 32px));
+    background: #fff;
+    border: 1px solid #e2e5ea;
+    border-radius: 12px;
+    padding: 30px;
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.2px; }
+  .lede { margin: 0 0 24px; color: #5b6472; font-size: 14px; }
+  .counter {
+    border: 1px solid #e2e5ea;
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-bottom: 22px;
+  }
+  .counter .label { color: #5b6472; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .counter .number { font-size: 44px; font-weight: 600; line-height: 1.1; margin-top: 4px; }
+  .counter .note { color: #5b6472; font-size: 13px; margin-top: 6px; }
+  .error { color: #b42318; font-size: 14px; margin: 0 0 18px; }
+  dl { display: grid; grid-template-columns: 170px 1fr; gap: 9px 16px; margin: 0; font-size: 13.5px; }
+  dt { color: #5b6472; }
+  dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+  .hint { margin: 22px 0 0; font-size: 13px; color: #5b6472; line-height: 1.55; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0f1216; color: #e8eaed; }
+    main { background: #161a20; border-color: #262c35; }
+    .counter { border-color: #262c35; }
+    .lede, dt, .hint, .counter .label, .counter .note { color: #9aa4b2; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>TechStore</h1>
+  <p class="lede">Product catalogue behind an Application Load Balancer, counting visits in MySQL.</p>
+
+  <div class="counter">
+    <div class="label">Visits stored in the database</div>
+    {% if hits is not none %}
+      <div class="number">{{ hits }}</div>
+      <div class="note">This number lives in the RDS instance, not in this container.</div>
+    {% else %}
+      <div class="number">-</div>
+      <div class="note">The database did not answer.</div>
+    {% endif %}
+  </div>
+
+  {% if database_error %}
+    <p class="error">Database error: {{ database_error }}</p>
+  {% endif %}
+
+  <dl>
+    <dt>Served by instance</dt><dd>{{ instance_id }}</dd>
+    <dt>Availability Zone</dt><dd>{{ availability_zone }}</dd>
+    <dt>Container hostname</dt><dd>{{ hostname }}</dd>
+    <dt>Database</dt><dd>{{ db_host }} / {{ db_name }}</dd>
+  </dl>
+
+  <p class="hint">
+    Reload the page. The visit count goes up even when a different instance in a
+    different Availability Zone answers, because the counter is a row in MySQL.
+  </p>
+</main>
+</body>
+</html>
