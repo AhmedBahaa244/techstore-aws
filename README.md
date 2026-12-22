@@ -15,9 +15,10 @@ validated, but the lab does not allow Multi-AZ RDS, so a database failover has
 never been tested. Everything that is missing is listed under
 [Not done yet](#not-done-yet).
 
-**Proof in one place.** CI is green on this commit
+**Proof in one place.** CI is green
 ([run 50495820731](https://github.com/AhmedBahaa244/techstore-aws/actions/runs/50495820731):
-fmt, validate, tflint, checkov, and the app image builds). `docs/techstore-live.png`
+terraform fmt, validate, tflint and checkov pass, and the app image builds and
+answers `/health`). `docs/techstore-live.png`
 is the page from a real run. The numbers from that run, including the instance
 kill, are under [What it actually did when I ran it](#what-it-actually-did-when-i-ran-it).
 
