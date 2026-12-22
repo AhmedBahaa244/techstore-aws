@@ -9,9 +9,17 @@ that nothing on the internet can reach. The app counts visits in that database,
 so the number on the page is proof the whole chain works.
 
 Status: **it builds, it serves traffic, it uses the database, and it survived me
-killing an instance.** It has been applied and destroyed twice in an AWS Academy
-Learner Lab. Everything that is missing is listed under
+killing an instance.** It has been applied and destroyed in an AWS Academy
+Learner Lab. The database is single-AZ in every run: `db_multi_az` is coded and
+validated, but the lab does not allow Multi-AZ RDS, so a database failover has
+never been tested. Everything that is missing is listed under
 [Not done yet](#not-done-yet).
+
+**Proof in one place.** CI is green on this commit
+([run 50495820731](https://github.com/AhmedBahaa244/techstore-aws/actions/runs/50495820731):
+fmt, validate, tflint, checkov, and the app image builds). `docs/techstore-live.png`
+is the page from a real run. The numbers from that run, including the instance
+kill, are under [What it actually did when I ran it](#what-it-actually-did-when-i-ran-it).
 
 ## Architecture
 
@@ -44,7 +52,7 @@ Learner Lab. Everything that is missing is listed under
    |               |                               |                |
    |  db subnets (10.0.20.0/24, 10.0.21.0/24)  no route out          |
    |  +----------------------------------------------------------+  |
-   |  | RDS MySQL 8.0 (single AZ by default, Multi-AZ on a flag) |  |
+   |  | RDS MySQL 8.0 (single AZ in every run; flag not applied) |  |
    |  | visits table: one row, one counter                       |  |
    |  +----------------------------------------------------------+  |
    +---------------------------------------------------------------+
@@ -94,7 +102,7 @@ It is small on purpose, but it is a real application and not a static page.
   target group polls, so a slow database cannot take every instance out of
   service at once.
 - **`/api/visits`** returns the same counter as JSON, which is what I used for
-  the failover test.
+  the instance-kill test.
 - **`/db-check`** runs an actual query and returns 503 with the error when the
   database is unreachable.
 
@@ -135,10 +143,16 @@ other AZ stay up but lose outbound access (package updates, SSM). Set
 `single_nat_gateway = false` for one NAT per AZ, which is what production would
 use.
 
-**Multi-AZ on a flag, default off.** `db_multi_az = true` adds a standby in the
-second AZ and automatic failover. It roughly doubles the database cost, so the
-default is single-AZ for learning and I flip the flag when I want to test
-failover. The app tier is always across two AZs, because that part is free.
+**Multi-AZ on a flag, default off, and never applied.** `db_multi_az = true`
+adds a standby in the second AZ and automatic failover. It roughly doubles the
+database cost, so the default is single-AZ. It is also the one thing here I could
+not prove: the AWS Academy Learner Lab does not support Multi-AZ RDS deployments,
+and it denies `rds:ModifyDBInstance`, so the flag cannot be turned on there even
+against a running database. The variable is coded and validated (`terraform
+validate`, `tflint`, `checkov`); no run has ever created a standby, and no
+database failover has been tested. On a real account it is one line in
+`terraform.tfvars`. The app tier is always across two AZs, because that part is
+free.
 
 **Target tracking on CPU, not a step policy.** One policy, target 60% average
 CPU, min 2 and max 3 instances in the lab (4 in the default config). Step scaling
@@ -210,10 +224,18 @@ enable_enhanced_monitoring = false
 
 With those off the instances run without a role, so no SSM and no flow logs and
 no RDS enhanced monitoring. Everything else is the same. The lab gives a $20
-budget and a three-hour session, which is enough for one apply, the failover
+budget and a three-hour session, which is enough for one apply, the instance-kill
 test and a destroy. Both of my runs used $0 of it.
 
-### Proving it is highly available
+Keep `db_multi_az = false` there. The lab's service restrictions say Multi-AZ RDS
+deployments are not supported, and every run recorded below is single-AZ because
+of it.
+
+### Proving the app tier survives an instance dying
+
+This tests the app tier only. The database is single-AZ in the lab, so an AZ
+failure would still take it down; a database failover needs a Multi-AZ instance
+and has not been run (see the Multi-AZ note above).
 
 Kill an instance the right way, through the Auto Scaling group, so the load
 balancer drains it first:
@@ -228,9 +250,9 @@ while true; do curl -s http://<alb-dns>/api/visits; echo; sleep 3; done
 
 ## What it actually did when I ran it
 
-Two runs in an AWS Academy Learner Lab account, region us-west-2, on 19 December
-2026. Both were destroyed afterwards and the lab reported $0 of its $20 budget
-used.
+Runs in an AWS Academy Learner Lab account, region us-west-2, on 19 December
+2026. They were torn down afterwards and the session ended with the lab reporting
+$0 of its $20 budget used.
 
 **Run one, the infrastructure with a static page:**
 
@@ -370,10 +392,14 @@ smaller repo.
 - **Alarms have no notification unless you set `alarm_email`**, and AWS sends a
   confirmation email you have to click before anything is delivered.
 - **No automated tests for the infrastructure.** No Terratest, no integration
-  test that applies and curls. The failover test above was done by hand.
+  test that applies and curls. The instance-kill test above was done by hand.
+- **A database failover is untested.** `db_multi_az` is coded and validated but
+  has never been applied: the Learner Lab does not support Multi-AZ RDS and
+  denies `rds:ModifyDBInstance`. Until a run creates a standby and fails over to
+  it, "the database survives losing an AZ" is a design, not a result.
 - **Single region.** If the region goes down, so does everything.
 - **The app tier is stateless, but the counter is a single row.** It is atomic and
-  it survives an instance dying, which is what the failover test shows. It is not
+  it survives an instance dying, which is what the instance-kill test shows. It is not
   a design for real traffic: at that point the counter becomes a write bottleneck
   and belongs in a queue or a cache.
 - **No sessions, no users, no product catalogue.** The name promises a store; the
