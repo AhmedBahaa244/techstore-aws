@@ -522,6 +522,24 @@ during the kill.
 behind, because enabling log exports creates the group and deleting the instance
 does not remove it. I deleted it by hand. The destroy section now says so.
 
+## Troubleshooting
+
+The run log below is the narrative. This is the same knowledge arranged for the
+moment something breaks while you are running it.
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| `AccessDenied` on `iam:CreateRole` during the first apply | the Learner Lab forbids IAM | set `create_instance_role = false`, `enable_flow_logs = false` and `enable_enhanced_monitoring = false`, then apply again |
+| `AccessDenied` on `rds:ModifyDBInstance`, usually right after an import | the lab lets you create a database but not change one | do not import the database: delete it by hand and let Terraform create a fresh one |
+| `Elastic IP address already associated` when creating the NAT gateway | an interrupted apply left a NAT gateway outside the state file, holding the EIP | delete the orphan NAT gateways in the console, import what is real, apply again |
+| The page shows `Table 'techstore.visits' doesn't exist` | the container reached MySQL, but the table was never created | the app creates it at process start; read `docker logs` on the instance and restart the container |
+| `502 Bad Gateway` from the ALB during or just after a scale-out | the instance is running but the container is not listening yet: 3 to 4 minutes of install and build | wait for two healthy checks; the ASG grace period is 420 seconds for this reason |
+| An instance never becomes healthy and the ASG keeps replacing it | the user-data script failed before the container started | read `/var/log/cloud-init-output.log` on the instance |
+| `terraform destroy` stops on the database or the load balancer | deletion protection is on | set `db_deletion_protection = false` and `alb_deletion_protection = false`, apply, then destroy |
+| `/aws/rds/instance/techstore-dev-mysql/error` is still there after destroy | RDS creates the log group for log exports and does not delete it | `aws logs delete-log-group --log-group-name /aws/rds/instance/techstore-dev-mysql/error` |
+| The ALB DNS name does not answer from your machine | the target group has no healthy targets, or your address is not allowed to the load balancer | check target health first, then the load balancer security group |
+| `terraform plan` wants to replace things you did not change | state and AWS drifted, usually after an apply was killed | do not kill an apply; reconcile by hand before the next one |
+
 ## Things I would do differently
 
 - Remote state from the beginning. Moving state later is annoying and the local
