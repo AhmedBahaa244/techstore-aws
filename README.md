@@ -24,6 +24,13 @@ kill, are under [What it actually did when I ran it](#what-it-actually-did-when-
 
 ## Architecture
 
+![TechStore on AWS: an internet gateway and an Application Load Balancer in the
+public subnets, an Auto Scaling group of two instances running the container in
+the app subnets across two Availability Zones, and RDS MySQL in the db subnets
+with no route to the internet](docs/architecture.svg)
+
+The same picture as text, for when the image does not load:
+
 ```
                     Internet
                        |
@@ -299,6 +306,51 @@ $0 of its $20 budget used.
 One caveat about the screenshot, since it matters if someone asks: the machine I
 run from blocks plain HTTP in its browser, so I saved the exact HTML the load
 balancer served and rendered that. The curl output is the harder evidence.
+
+## What the numbers mean
+
+The numbers in the run log above are the ones people ask about, so this is
+exactly what each one counts and how it was measured.
+
+**`Apply complete! Resources: 43 added`** is Terraform's own count of the
+resources one apply created, summed over the five modules. It belongs to that
+configuration, not to the repository: turning flow logs and enhanced monitoring
+on adds an IAM role, a policy and a log group, and `single_nat_gateway = false`
+adds a NAT gateway and an Elastic IP for the second Availability Zone.
+
+**`2 minutes 39 seconds`** is the time from the
+`terminate-instance-in-auto-scaling-group` call to the first request answered by
+the replacement instance. It includes the load balancer draining the old
+instance, the Auto Scaling group launching a new one, Docker being installed,
+the image being built on the instance, and the health check passing. It is one
+observation on `t3.micro` in `us-west-2` in a Learner Lab, not a service level.
+Most of it is the image build, so the number moves with the instance type.
+
+**`10 of 10 requests`** is one request every six seconds for sixty seconds from
+a single client against `/api/visits` while the Auto Scaling group replaced the
+instance: ten 200s, no failures. The earlier test that lost one request out of
+twelve is in [Things that went wrong](#things-that-went-wrong-while-i-built-this);
+the difference between the two runs is where the instance was terminated, not
+luck.
+
+**`137 passed, 0 failed, 17 skipped`** is checkov's own tally over this
+repository at that commit, run on my machine. CI runs checkov too, but the
+Actions summary does not print the pass/fail split, so the number comes from the
+local run. Every skip has its reason inline in the Terraform.
+
+To measure the failover numbers yourself rather than take them on trust:
+
+```bash
+aws autoscaling terminate-instance-in-auto-scaling-group \
+  --instance-id <id> --no-should-decrement-desired-capacity
+
+# in another terminal, one request every six seconds for a minute
+for _ in $(seq 1 10); do
+  curl -s -o /dev/null -w '%{http_code}\n' \
+    "http://$(terraform output -raw alb_dns_name)/api/visits"
+  sleep 6
+done
+```
 
 ## CI
 
